@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>貨櫃配載</title>
+<meta name="claude:search" content="貨櫃配載規劃工具：輸入每項貨物的長寬高、重量與數量，選擇 20 呎、40 呎或 45 呎貨櫃，自動算出擺放位置並以方塊積木般的 3D 畫面呈現。顯示材積與載重使用率、重心位置與前後左右的重量分配，並依序列出裝櫃步驟。類似裝箱演算法、load planner、container loading calculator。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1620);--ink:light-dark(#14202e,#e8eef5);--mute:light-dark(#5a6878,#9aa9ba);
+--blue:#1d5296;--blue2:light-dark(#e3ecf7,#16263a);--line:light-dark(#d5dde7,#26384d);
+--org:#ff6a13;--ok:#1f8a4c;--bad:#d4332a;--panel:light-dark(#f6f8fb,#131f2c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed","Noto Sans TC",sans-serif}
+header{background:var(--blue);color:#fff;padding:14px max(3vw,16px);display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+header h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0;font-weight:800;letter-spacing:.5px}
+header .sub{opacity:.85;font-size:14px;flex:1 1 220px}
+select,input,button{font:inherit;font-size:16px}
+select,input[type=text],input[type=number]{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+header select{width:auto;min-width:220px;border:0}
+button{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.pri{background:var(--org);border-color:var(--org);color:#fff;font-weight:700}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+main{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);min-height:calc(100vh - 80px)}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:16px}
+aside h2,section h2{font-size:24px;margin:0 0 8px;font-weight:800}
+form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+form label{font-size:13px;color:var(--mute);display:grid;gap:2px}
+form .w2{grid-column:span 2}form .w4{grid-column:1/-1}
+form .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);min-height:44px}
+form .chk input{width:20px;height:20px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+#list{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+#list li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#list li.on{border-color:var(--org)}
+#list .sw{width:18px;height:18px;border-radius:3px}
+#list b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list small{color:var(--mute);font-size:13px}
+#list .act{display:flex;gap:4px}
+#list .act button{min-height:36px;padding:4px 10px;font-size:14px}
+.tag{font-size:12px;padding:1px 6px;border-radius:4px;background:var(--blue2);margin-left:4px}
+.note{font-size:13px;color:var(--mute)}
+#stage{display:grid;grid-template-rows:auto minmax(380px,1fr) auto}
+#tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+#tools .grow{flex:1}
+#tools input[type=range]{width:min(260px,100%);accent-color:var(--org)}
+#view{position:relative;background:linear-gradient(var(--blue2),var(--bg))}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+#info{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 24px);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;display:none}
+#busy{position:absolute;inset:0;display:grid;place-items:center;font-size:18px;color:var(--mute)}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+#stats>div{background:var(--bg);padding:12px 16px}
+#stats .k{font-size:13px;color:var(--mute)}
+#stats .num{font-size:34px;font-weight:800;line-height:1.1}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--blue2);margin:6px 0 2px}
+.bar i{display:block;height:100%}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+section{padding:24px max(3vw,16px);border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:500}
+tr.on td{background:var(--blue2)}
+#warn{margin:8px 0 0;padding:10px 14px;border-radius:8px;background:color-mix(in srgb,var(--bad) 12%,var(--bg));display:none}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{border-right:0;border-bottom:1px solid var(--line)}#stage{grid-template-rows:auto 60vh auto}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <h1>貨櫃配載</h1>
+  <div class="sub">輸入貨物尺寸與重量，自動排進貨櫃並檢查配重</div>
+  <select id="ctype" aria-label="貨櫃種類"></select>
+</header>
+<main>
+<aside>
+  <h2>貨物清單</h2>
+  <form id="f">
+    <label class="w4">品名<input type="text" id="fName" required placeholder="例：機械零件木箱"></label>
+    <label>長 cm<input type="number" id="fL" min="1" step="any" required></label>
+    <label>寬 cm<input type="number" id="fW" min="1" step="any" required></label>
+    <label>高 cm<input type="number" id="fH" min="1" step="any" required></label>
+    <label>數量<input type="number" id="fQ" min="1" step="1" value="1" required></label>
+    <label class="w2">單件重量 kg<input type="number" id="fKg" min="0" step="any" required></label>
+    <label class="w2">顏色<input type="color" id="fC" value="#e0a030" style="min-height:44px;width:100%;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--bg)"></label>
+    <label class="chk w2"><input type="checkbox" id="fStack" checked>上方可堆貨</label>
+    <label class="chk w2"><input type="checkbox" id="fRot">可側放 / 翻轉</label>
+    <div class="btns w4"><button class="pri" id="fSave" type="submit">加入</button><button type="button" id="fCancel" hidden>取消編輯</button><button type="button" id="undo" disabled>復原</button></div>
+  </form>
+  <ul id="list"></ul>
+  <p class="note" id="sampleNote">目前是範例貨物，可直接修改或刪除。</p>
+  <div class="btns"><button type="button" id="clear">清空清單</button><button type="button" id="sample">載入範例</button></div>
+</aside>
+<div id="stage">
+  <div id="tools">
+    <button type="button" id="v3d">立體</button><button type="button" id="vTop">俯視</button><button type="button" id="vSide">側視</button><button type="button" id="vDoor">門端</button>
+    <span class="grow"></span>
+    <label for="step" class="note">裝櫃步驟 <b id="stepT">0 / 0</b></label>
+    <input type="range" id="step" min="0" max="0" value="0">
+  </div>
+  <div id="view"><div id="busy">正在載入 3D 畫面…</div><div id="info"></div></div>
+  <div id="stats"></div>
+</div>
+</main>
+<section>
+  <h2>裝櫃順序</h2>
+  <p class="note">由貨櫃前端（最內側）往門端裝。位置量測：距前端牆 / 距左側壁 / 離地，單位 cm。重心已置中時，空出的前後空間要用木架或氣袋固定。</p>
+  <div id="warn"></div>
+  <div class="btns" style="margin:10px 0"><button type="button" id="copy">複製裝櫃表</button><span class="note" id="copyMsg"></span></div>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>順序</th><th>品名</th><th>擺放尺寸 長×寬×高</th><th>距前端</th><th>距左側</th><th>離地</th><th>重量 kg</th></tr></thead><tbody></tbody></table></div>
+  <p class="note">貨櫃規格取自常見櫃型（各船公司略有差異，以實際提領櫃為準）。配重判斷採常用經驗準則：依重心位置以槓桿原理換算前後端、左右側的受力比例，前後各不超過 60%、左右各不超過 55%，重心高度低於內高一半。</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const CT=[
+ {id:'20dc',n:"20' 乾貨櫃 DRY",L:589.8,W:235.2,H:239.4,pay:28290,dw:234,dh:228},
+ {id:'20rf',n:"20' 冷凍櫃 REEFER",L:545.4,W:231.1,H:226.1,pay:27600},
+ {id:'20ot',n:"20' 開頂櫃 OPEN TOP",L:589.4,W:235.2,H:231.1,pay:28100},
+ {id:'40dc',n:"40' 乾貨櫃 DRY",L:1203.1,W:235.2,H:239.4,pay:28910,dw:234,dh:228},
+ {id:'40ot',n:"40' 開頂櫃 OPEN TOP",L:1203.1,W:235.2,H:230.9,pay:28480},
+ {id:'40hc',n:"40' 高櫃 HIGH CUBE",L:1203.1,W:235.2,H:269.9,pay:28750,dw:234,dh:258},
+ {id:'40rh',n:"40' 冷凍高櫃 REEFER HC",L:1158.8,W:229.0,H:254.8,pay:29320},
+ {id:'45hc',n:"45' 高櫃 HIGH CUBE",L:1355.6,W:235.2,H:269.8,pay:27780,dw:234,dh:258}];
+const SAMPLE=[
+ {name:'機械零件木箱',l:120,w:100,h:100,kg:650,q:8,stack:true,rot:false,c:'#b9783a'},
+ {name:'塑膠粒棧板',l:110,w:110,h:120,kg:900,q:6,stack:true,rot:false,c:'#3f8fd2'},
+ {name:'家電紙箱',l:60,w:50,h:70,kg:35,q:40,stack:true,rot:false,c:'#e0b050'},
+ {name:'鋼管捆',l:300,w:40,h:40,kg:280,q:6,stack:true,rot:true,c:'#8a9aa8'},
+ {name:'玻璃器皿（易碎）',l:80,w:60,h:50,kg:40,q:10,stack:false,rot:false,c:'#5cc0a8'}];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=0)=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
+let S,hist=[],editing=null,plan=null,sel=-1,isSample=true,uid=1;
+const newId=()=>'i'+Date.now().toString(36)+(uid++);
+function load(d){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem('ang-container-v1'))}catch(e){}
+  S=d&&d.items?d:saved&&saved.items?saved:{ct:'40dc',items:SAMPLE.map(x=>({...x,id:newId()})),sample:true};
+  isSample=!!S.sample;
+}
+function save(){try{localStorage.setItem('ang-container-v1',JSON.stringify(S))}catch(e){}}
+function push(){hist.push(JSON.stringify(S.items));if(hist.length>50)hist.shift();$('undo').disabled=false}
+
+/* ---------- packing ---------- */
+function orients(u){
+  const a=[[u.l,u.w,u.h],[u.w,u.l,u.h]];
+  if(u.rot)a.push([u.l,u.h,u.w],[u.h,u.l,u.w],[u.w,u.h,u.l],[u.h,u.w,u.l]);
+  const seen=new Set();return a.filter(o=>{const k=o.join();if(seen.has(k))return false;seen.add(k);return true});
+}
+const E=0.01;
+function packOnce(C,units,mode){
+  const P=[],un=[];let eps=[{x:0,y:0,z:0}],M=0,MX=0,MY=0;
+  const maxH=C.dh||C.H,maxW=C.dw||C.W;
+  for(const u of units){
+    let best=null;
+    for(const [l,w,h] of orients(u)){
+      if(h>maxH+E||w>maxW+E&&l>maxW+E)continue;
+      for(const p of eps){
+        if(p.x+l>C.L+E||p.y+w>C.W+E||p.z+h>C.H+E)continue;
+        let hit=false;
+        for(const b of P){if(p.x<b.x+b.l-E&&p.x+l>b.x+E&&p.y<b.y+b.w-E&&p.y+w>b.y+E&&p.z<b.z+b.h-E&&p.z+h>b.z+E){hit=true;break}}
+        if(hit)continue;
+        if(p.z>E){
+          let area=0,sw=0,ok=true;
+          for(const b of P){
+            if(Math.abs(b.z+b.h-p.z)>E)continue;
+            const ox=Math.min(p.x+l,b.x+b.l)-Math.max(p.x,b.x),oy=Math.min(p.y+w,b.y+b.w)-Math.max(p.y,b.y);
+            if(ox>E&&oy>E){if(!b.u.stack){ok=false;break}area+=ox*oy;sw+=b.u.kg}
+          }
+          if(!ok||area<0.75*l*w||sw<u.kg*0.5)continue;
+        }
+        let s;
+        if(mode==='wall')s=p.x*1e8+p.z*1e4+p.y;
+        else if(mode==='floor')s=p.z*1e8+p.x*1e4+p.y;
+        else{const m=M+u.kg||1,pen=Math.abs((MX+u.kg*(p.x+l/2))/m-C.L/2)/C.L+Math.abs((MY+u.kg*(p.y+w/2))/m-C.W/2)/C.W;s=p.z*1e8+Math.round(pen*200)*1e5+p.x*10+p.y}
+        if(!best||s<best.s)best={s,x:p.x,y:p.y,z:p.z,l,w,h};
+      }
+    }
+    if(!best){un.push(u);continue}
+    const b={u,x:best.x,y:best.y,z:best.z,l:best.l,w:best.w,h:best.h};P.push(b);M+=u.kg;MX+=u.kg*(b.x+b.l/2);MY+=u.kg*(b.y+b.w/2);
+    const add=[{x:b.x+b.l,y:b.y,z:b.z},{x:b.x,y:b.y+b.w,z:b.z},{x:b.x,y:b.y,z:b.z+b.h}];
+    eps=eps.filter(p=>!(p.x===b.x&&p.y===b.y&&p.z===b.z));
+    for(const a of add){if(a.x<C.L-E&&a.y<C.W-E&&a.z<C.H-E&&!eps.some(p=>p.x===a.x&&p.y===a.y&&p.z===a.z))eps.push(a)}
+  }
+  return {P,un};
+}
+function analyze(C,P){
+  let m=0,cx=0,cy=0,cz=0,vol=0;
+  for(const b of P){const k=b.u.kg;m+=k;cx+=k*(b.x+b.l/2);cy+=k*(b.y+b.w/2);cz+=k*(b.z+b.h/2);vol+=b.l*b.w*b.h}
+  if(!m)return {m:0,vol,cx:C.L/2,cy:C.W/2,cz:0,front:.5,left:.5};
+  cx/=m;cy/=m;cz/=m;
+  /* lever rule: share of load carried by the front / left supports */
+  return {m,vol,cx,cy,cz,front:1-cx/C.L,left:1-cy/C.W};
+}
+function center(C,P){
+  if(!P.length)return;
+  const a=analyze(C,P);
+  const mx=Math.max(...P.map(b=>b.x+b.l)),my=Math.max(...P.map(b=>b.y+b.w));
+  const dx=Math.max(0,Math.min(C.L-mx,C.L/2-a.cx)),dy=Math.max(0,Math.min(C.W-my,C.W/2-a.cy));
+  for(const b of P){b.x+=dx;b.y+=dy}
+}
+function order(P){
+  const s=[...P].sort((a,b)=>a.x-b.x||a.z-b.z||a.y-b.y),out=[],done=new Set();
+  const below=b=>P.filter(o=>Math.abs(o.z+o.h-b.z)<E&&Math.min(b.x+b.l,o.x+o.l)-Math.max(b.x,o.x)>E&&Math.min(b.y+b.w,o.y+o.w)-Math.max(b.y,o.y)>E);
+  const visit=b=>{if(done.has(b))return;done.add(b);below(b).forEach(visit);out.push(b)};
+  s.forEach(visit);return out;
+}
+function solve(){
+  const C=CT.find(c=>c.id===S.ct)||CT[0];
+  const units=[];S.items.forEach(it=>{for(let i=0;i<Math.min(it.q,2000);i++)units.push({...it,k:i})});
+  const sorts={
+    weight:(a,b)=>(b.stack-a.stack)||b.kg-a.kg||b.l*b.w*b.h-a.l*a.w*a.h,
+    volume:(a,b)=>(b.stack-a.stack)||b.l*b.w*b.h-a.l*a.w*a.h||b.kg-a.kg,
+    base:(a,b)=>(b.stack-a.stack)||Math.max(b.l,b.w)*Math.min(b.l,b.w)-Math.max(a.l,a.w)*Math.min(a.l,a.w)||b.kg-a.kg};
+  let best=null;
+  for(const sk in sorts)for(const mode of ['wall','floor','bal']){
+    const r=packOnce(C,[...units].sort(sorts[sk]),mode);center(C,r.P);
+    const a=analyze(C,r.P);
+    const bal=Math.abs(a.front-.5)+Math.abs(a.left-.5)+a.cz/C.H*.3;
+    const score=a.vol/(C.L*C.W*C.H)*100+a.m/1e6-bal*2;
+    if(!best||score>best.score)best={score,P:r.P,un:r.un,a,C};
+  }
+  best.P=order(best.P);best.a=analyze(best.C,best.P);
+  return best;
+}
+
+/* ---------- 3D ---------- */
+let R,scene,cam,ctl,grp,cog,meshes=[],texCache={},view3=false;
+function pixTex(hex,plank){
+  const k=hex+(plank?'p':'');if(texCache[k])return texCache[k];
+  const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');
+  const base=new THREE.Color(hex);
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    let f=1+(Math.random()-.5)*.16;
+    if(plank&&y%4===3)f=.72;
+    if(!plank&&(x===0||y===0||x===15||y===15))f=.7;
+    const col=base.clone().multiplyScalar(f);g.fillStyle='#'+col.getHexString();g.fillRect(x,y,1,1);
+  }
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;
+  if(plank){t.wrapS=t.wrapT=THREE.RepeatWrapping}
+  return texCache[k]=t;
+}
+function label(txt,col){
+  const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');
+  g.font='bold 40px "Noto Sans TC",sans-serif';g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.fillText(txt,128,32);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  s.scale.set(120,30,1);return s;
+}
+function init3d(){
+  if(!window.THREE){$('busy').textContent='3D 畫面無法載入，下方表格仍可使用。';return}
+  $('busy').remove();
+  const v=$('view');
+  R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(2,devicePixelRatio));v.prepend(R.domElement);
+  scene=new THREE.Scene();
+  cam=new THREE.PerspectiveCamera(40,1,10,20000);
+  ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI/2-.02;
+  scene.add(new THREE.AmbientLight(0xffffff,.62));
+  const d=new THREE.DirectionalLight(0xffffff,.55);d.position.set(400,900,600);scene.add(d);
+  const ro=new ResizeObserver(()=>{const w=v.clientWidth,h=v.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()});ro.observe(v);
+  const ray=new THREE.Raycaster(),mv=new THREE.Vector2();let down=null;
+  R.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+  R.domElement.addEventListener('pointerup',e=>{
+    if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+    const r=R.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+    ray.setFromCamera(mv,cam);const hit=ray.intersectObjects(meshes.filter(m=>m.visible))[0];
+    pick(hit?hit.object.userData.i:-1);
+  });
+  (function loop(){requestAnimationFrame(loop);ctl.update();R.render(scene,cam)})();
+}
+function camTo(kind){
+  if(!cam||!plan)return;const C=plan.C,L=C.L;
+  const p={top:[0,L*1.25,1],side:[0,C.H/2,L*1.1],door:[L*1.3,C.H*.9,0],'3d':[L*.75,L*.55,L*.8]}[kind];
+  cam.position.set(...p);ctl.target.set(0,kind==='top'?0:C.H/3,0);ctl.update();
+}
+function build(){
+  if(!scene)return;
+  if(grp)scene.remove(grp);grp=new THREE.Group();scene.add(grp);meshes=[];
+  const {C,P,a}=plan,L=C.L,W=C.W,H=C.H;
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(L,4,W),new THREE.MeshLambertMaterial({map:pixTex('#9a6a3c',true)}));
+  floor.material.map=floor.material.map.clone();floor.material.map.needsUpdate=true;floor.material.map.repeat.set(L/60,W/60);
+  floor.position.y=-2;grp.add(floor);
+  const shell=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(L,H,W)),new THREE.LineBasicMaterial({color:0x1d5296}));
+  shell.position.y=H/2;grp.add(shell);
+  const wallM=new THREE.MeshLambertMaterial({color:0x2a64b0,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false});
+  const back=new THREE.Mesh(new THREE.PlaneGeometry(W,H),wallM);back.rotation.y=Math.PI/2;back.position.set(-L/2,H/2,0);grp.add(back);
+  const far=new THREE.Mesh(new THREE.PlaneGeometry(L,H),wallM);far.position.set(0,H/2,-W/2);grp.add(far);
+  for(let x=-L/2+30;x<L/2;x+=30){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,0,-W/2+.5),new THREE.Vector3(x,H,-W/2+.5)]);grp.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0x2a64b0,transparent:true,opacity:.25})))}
+  const lf=label('前端',getComputedStyle(document.body).color);lf.position.set(-L/2-70,H+20,0);grp.add(lf);
+  const ld=label('門',getComputedStyle(document.body).color);ld.position.set(L/2+50,H+20,0);grp.add(ld);
+  const eg={};
+  P.forEach((b,i)=>{
+    const geo=new THREE.BoxGeometry(b.l-1,b.h-1,b.w-1);
+    const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map:pixTex(b.u.c),emissive:0x000000}));
+    m.position.set(b.x+b.l/2-L/2,b.z+b.h/2,b.y+b.w/2-W/2);m.userData.i=i;
+    const k=[b.l,b.h,b.w].join();eg[k]=eg[k]||new THREE.EdgesGeometry(geo);
+    m.add(new THREE.LineSegments(eg[k],new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:.35})));
+    grp.add(m);meshes.push(m);
+  });
+  cog=new THREE.Group();
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(10,12,8),new THREE.MeshBasicMaterial({color:0xd4332a,depthTest:false}));ball.renderOrder=9;cog.add(ball);
+  const pole=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,-1,0)]),new THREE.LineBasicMaterial({color:0xd4332a,depthTest:false}));pole.renderOrder=9;cog.add(pole);
+  cog.position.set(a.cx-L/2,a.cz,a.cy-W/2);pole.scale.y=Math.max(1,a.cz);cog.visible=!!a.m;grp.add(cog);
+  if(!view3){camTo('3d');view3=true}
+}
+function showStep(k){
+  meshes.forEach((m,i)=>m.visible=i<k);
+  $('stepT').textContent=k+' / '+(plan?plan.P.length:0);
+}
+function pick(i){
+  sel=i;meshes.forEach((m,j)=>m.material.emissive.setHex(j===i?0x553300:0));
+  document.querySelectorAll('#tbl tbody tr').forEach((r,j)=>r.classList.toggle('on',j===i));
+  const inf=$('info');
+  if(i<0||!plan){inf.style.display='none';return}
+  const b=plan.P[i];inf.style.display='block';
+  inf.innerHTML='<b>#'+(i+1)+' '+esc(b.u.name)+'</b><br>'+fmt(b.l)+'×'+fmt(b.w)+'×'+fmt(b.h)+' cm · '+fmt(b.u.kg)+' kg<br>距前端 '+fmt(b.x)+' · 距左 '+fmt(b.y)+' · 離地 '+fmt(b.z)+' cm';
+  const row=document.querySelectorAll('#tbl tbody tr')[i];
+  if(row&&document.activeElement?.tagName!=='TR')row.scrollIntoView({block:'nearest'});
+}
+
+/* ---------- UI ---------- */
+function renderList(){
+  $('list').innerHTML=S.items.map(it=>'<li class="'+(editing===it.id?'on':'')+'"><span class="sw" style="background:'+esc(it.c)+'"></span><div><b>'+esc(it.name)+'</b><small>'+fmt(it.l)+'×'+fmt(it.w)+'×'+fmt(it.h)+' cm · '+fmt(it.kg,1)+' kg × '+fmt(it.q)+(it.stack?'':'<span class="tag">不可壓</span>')+(it.rot?'<span class="tag">可翻轉</span>':'')+'</small></div><div class="act"><button type="button" data-e="'+esc(it.id)+'">編輯</button><button type="button" data-d="'+esc(it.id)+'" aria-label="刪除">刪除</button></div></li>').join('')||'<li><span></span><small>還沒有貨物，從上方加入。</small></li>';
+  $('sampleNote').hidden=!isSample;
+}
+function renderStats(){
+  const {C,P,un,a}=plan,tot=S.items.reduce((s,i)=>s+i.kg*i.q,0);
+  const vu=a.vol/(C.L*C.W*C.H)*100,wu=a.m/C.pay*100;
+  const fr=a.front*100,lr=a.left*100,hz=a.cz/C.H*100;
+  const okF=Math.max(fr,100-fr)<=60,okL=Math.max(lr,100-lr)<=55,okH=hz<=50,okW=a.m<=C.pay;
+  const bar=(p,ok)=>'<div class="bar"><i style="width:'+p+'%;background:'+(ok?'var(--blue)':'var(--bad)')+'"></i><i style="width:'+(100-p)+'%;background:'+(ok?'#7fa7d8':'#f0a09a')+'"></i></div>';
+  const t=(ok,s)=>'<span class="'+(ok?'ok':'bad')+'">'+(ok?'✓ ':'✕ ')+s+'</span>';
+  $('stats').innerHTML=
+   '<div><div class="k">材積使用</div><div class="num">'+fmt(vu,1)+'%</div><div class="bar"><i style="width:'+Math.min(100,vu)+'%;background:var(--org)"></i></div><div class="note">'+fmt(a.vol/1e6,2)+' / '+fmt(C.L*C.W*C.H/1e6,1)+' m³ · 已裝 '+P.length+' 件'+(un.length?'，<b class="bad">'+un.length+' 件放不下</b>':'')+'</div></div>'+
+   '<div><div class="k">載重</div><div class="num">'+fmt(a.m)+' kg</div><div class="bar"><i style="width:'+Math.min(100,wu)+'%;background:'+(okW?'var(--org)':'var(--bad)')+'"></i></div><div class="note">'+t(okW,'上限 '+fmt(C.pay)+' kg（'+fmt(wu,1)+'%）')+'</div></div>'+
+   '<div><div class="k">前後配重（前端 / 門端）</div><div class="num">'+fmt(fr)+' / '+fmt(100-fr)+'</div>'+bar(fr,okF)+'<div class="note">'+t(okF,'重心距前端 '+fmt(a.cx/100,2)+' m，櫃中心 '+fmt(C.L/200,2)+' m')+'</div></div>'+
+   '<div><div class="k">左右配重（左 / 右）</div><div class="num">'+fmt(lr)+' / '+fmt(100-lr)+'</div>'+bar(lr,okL)+'<div class="note">'+t(okL,'偏移 '+fmt(Math.abs(a.cy-C.W/2))+' cm')+'</div></div>'+
+   '<div><div class="k">重心高度</div><div class="num">'+fmt(a.cz)+' cm</div><div class="bar"><i style="width:'+Math.min(100,hz)+'%;background:'+(okH?'var(--blue)':'var(--bad)')+'"></i></div><div class="note">'+t(okH,'內高 '+fmt(C.H)+' cm 的 '+fmt(hz)+'%')+'</div></div>';
+  const w=$('warn'),msgs=[];
+  if(un.length){const g={};un.forEach(u=>g[u.name]=(g[u.name]||0)+1);msgs.push('放不下：'+Object.entries(g).map(([n,c])=>esc(n)+' × '+c).join('、')+'。可換大一級櫃型、允許翻轉或拆成兩櫃。')}
+  if(!okW)msgs.push('總重超過此櫃型的載重上限。');
+  if(tot>a.m&&okW&&un.length)msgs.push('未裝貨物共 '+fmt(tot-a.m)+' kg。');
+  w.innerHTML=msgs.join('<br>');w.style.display=msgs.length?'block':'none';
+  $('tbl').tBodies[0].innerHTML=P.map((b,i)=>'<tr data-i="'+i+'" tabindex="0"><td>'+(i+1)+'</td><td><span class="sw" style="display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;background:'+esc(b.u.c)+'"></span>'+esc(b.u.name)+'</td><td>'+fmt(b.l)+'×'+fmt(b.w)+'×'+fmt(b.h)+'</td><td>'+fmt(b.x)+'</td><td>'+fmt(b.y)+'</td><td>'+fmt(b.z)+'</td><td>'+fmt(b.u.kg,1)+'</td></tr>').join('');
+}
+let tmr;
+function run(){
+  clearTimeout(tmr);
+  tmr=setTimeout(()=>{
+    plan=solve();sel=-1;
+    renderStats();build();
+    const st=$('step');st.max=plan.P.length;st.value=plan.P.length;showStep(plan.P.length);pick(-1);
+  },60);
+}
+function changed(){save();renderList();run()}
+function fill(it){
+  $('fName').value=it?it.name:'';$('fL').value=it?it.l:'';$('fW').value=it?it.w:'';$('fH').value=it?it.h:'';
+  $('fQ').value=it?it.q:1;$('fKg').value=it?it.kg:'';$('fStack').checked=it?it.stack:true;$('fRot').checked=it?it.rot:false;
+  if(it)$('fC').value=it.c;
+  $('fSave').textContent=it?'更新':'加入';$('fCancel').hidden=!it;
+}
+const PAL=['#e0a030','#3f8fd2','#c0504d','#5cc0a8','#8a6bd1','#d97b2b','#6aa84f','#b9783a','#d15b9b','#8a9aa8'];
+
+$('ctype').innerHTML=CT.map(c=>'<option value="'+c.id+'">'+c.n+' · 內 '+(c.L/100).toFixed(2)+'×'+(c.W/100).toFixed(2)+'×'+(c.H/100).toFixed(2)+' m</option>').join('');
+$('ctype').addEventListener('change',e=>{S.ct=e.target.value;view3=false;changed()});
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();push();
+  const it={name:$('fName').value.trim()||'貨物',l:+$('fL').value,w:+$('fW').value,h:+$('fH').value,kg:+$('fKg').value||0,q:Math.max(1,Math.round(+$('fQ').value)),stack:$('fStack').checked,rot:$('fRot').checked,c:$('fC').value};
+  if(editing){Object.assign(S.items.find(x=>x.id===editing),it);editing=null}
+  else S.items.push({...it,id:newId()});
+  S.sample=isSample=false;fill(null);$('fC').value=PAL[S.items.length%PAL.length];changed();
+});
+$('fCancel').addEventListener('click',()=>{editing=null;fill(null);renderList()});
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.e){editing=b.dataset.e;fill(S.items.find(x=>x.id===editing));renderList();$('fName').focus()}
+  if(b.dataset.d){push();S.items=S.items.filter(x=>x.id!==b.dataset.d);if(editing===b.dataset.d){editing=null;fill(null)}changed()}
+});
+$('undo').addEventListener('click',()=>{if(!hist.length)return;S.items=JSON.parse(hist.pop());$('undo').disabled=!hist.length;editing=null;fill(null);changed()});
+$('clear').addEventListener('click',()=>{push();S.items=[];S.sample=isSample=false;changed()});
+$('sample').addEventListener('click',()=>{push();S.items=SAMPLE.map(x=>({...x,id:newId()}));S.sample=isSample=true;changed()});
+$('step').addEventListener('input',e=>showStep(+e.target.value));
+[['v3d','3d'],['vTop','top'],['vSide','side'],['vDoor','door']].forEach(([i,k])=>$(i).addEventListener('click',()=>camTo(k)));
+$('tbl').addEventListener('click',e=>{const r=e.target.closest('tr[data-i]');if(r)pick(+r.dataset.i)});
+$('tbl').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-i]');if(r&&e.key==='Enter')pick(+r.dataset.i)});
+$('copy').addEventListener('click',async()=>{
+  if(!plan)return;const {C,P,a}=plan;
+  const txt=['貨櫃配載表 — '+C.n,'總重 '+fmt(a.m)+' kg，件數 '+P.length+'，重心距前端 '+fmt(a.cx/100,2)+' m','順序\t品名\t長×寬×高(cm)\t距前端\t距左\t離地\t重量kg',...P.map((b,i)=>[i+1,b.u.name,b.l+'×'+b.w+'×'+b.h,Math.round(b.x),Math.round(b.y),Math.round(b.z),b.u.kg].join('\t'))].join('\n');
+  try{await navigator.clipboard.writeText(txt);$('copyMsg').textContent='已複製，可貼到 Excel 或訊息。'}catch(e){$('copyMsg').textContent='無法存取剪貼簿。'}
+});
+
+function start(d){
+  load(d);$('ctype').value=S.ct;renderList();fill(null);init3d();run();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
+}
+</script>
+</body>
+</html>
